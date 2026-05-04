@@ -7,7 +7,7 @@ import { fetchMe, logout } from "../api/authApi";
 import { useEffect, useMemo } from "react";
 
 export function AppLayout() {
-   const { workspaceSlug } = useParams();
+  const { workspaceSlug } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 

@@ -20,7 +20,7 @@ import { fetchMilestones } from "../api/milestoneApi";
 import { useDebouncedCallback } from "../hooks/useDebouncedCallback";
 import type { BoardResponse, Ticket, TicketStatus } from "../types/board";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useCurrentProject } from "../hooks/useCurrentProject";
 
 type BoardColumnState = {
@@ -397,6 +397,9 @@ function BoardColumn({
 }
 
 function TicketCard({ ticket }: { ticket: Ticket }) {
+  const navigate = useNavigate();
+  const { workspaceSlug } = useParams();
+  
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({
       id: ticket.Id,
@@ -407,15 +410,16 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
     transition,
   };
 
-  const navigate = useNavigate();
-
   return (
     <div
       ref={setNodeRef}
       style={style}
       {...attributes}
       {...listeners}
-      onDoubleClick={() => navigate(`/tickets/${ticket.Id}`)}
+      onDoubleClick={() => {
+        if (!workspaceSlug) return;
+        navigate(`/${workspaceSlug}/tickets/${ticket.Id}`);
+      }}
       className="cursor-grab rounded-lg bg-white p-4 shadow-sm active:cursor-grabbing dark:bg-slate-800"
     >
       <div className="mb-2 text-xs font-semibold text-slate-500">

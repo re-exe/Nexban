@@ -5,7 +5,7 @@ import {
   FiClock,
   FiGitPullRequest,
 } from "react-icons/fi";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { fetchDashboard } from "../api/dashboardApi";
 import { useCurrentProject } from "../hooks/useCurrentProject";
 
@@ -19,6 +19,9 @@ export function DashboardPage() {
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });
+
+  const { workspaceSlug } = useParams();
+  const base = `/${workspaceSlug}`;
 
   if (isProjectLoading || isLoading) {
     return <div className="p-6">Loading...</div>;
@@ -43,7 +46,7 @@ export function DashboardPage() {
         </div>
 
         <Link
-          to="/tickets/new"
+          to={`${base}/tickets/new`}
           className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white dark:bg-white dark:text-slate-950"
         >
           New Ticket
@@ -87,7 +90,7 @@ export function DashboardPage() {
           )}
 
           <Link
-            to="/board"
+            to={`${base}/board`}
             className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 dark:text-slate-300"
           >
             Boardを見る <FiArrowRight />
