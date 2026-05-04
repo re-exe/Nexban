@@ -1,0 +1,25 @@
+-- Migration number: 0005 	 2026-05-04T15:27:52.898Z
+CREATE TABLE IF NOT EXISTS Users (
+  Id TEXT PRIMARY KEY,
+  Name TEXT NOT NULL,
+  Email TEXT NOT NULL UNIQUE,
+  AvatarUrl TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS WorkspaceMembers (
+  Id TEXT PRIMARY KEY,
+  WorkspaceId TEXT NOT NULL,
+  UserId TEXT NOT NULL,
+  Role TEXT NOT NULL DEFAULT 'Member',
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (WorkspaceId) REFERENCES Workspaces(Id),
+  FOREIGN KEY (UserId) REFERENCES Users(Id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_members_user
+ON WorkspaceMembers(UserId);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_members_workspace
+ON WorkspaceMembers(WorkspaceId);
