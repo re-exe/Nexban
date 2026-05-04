@@ -1122,10 +1122,11 @@ app.get("/api/workspaces/:workspaceSlug/projects", async (c) => {
 // GitHub login API
 app.get("/api/auth/github", async (c) => {
   const state = crypto.randomUUID();
+  const isProduction = c.env.APP_URL.startsWith("https://");
 
   setCookie(c, "github_oauth_state", state, {
     httpOnly: true,
-    secure: false,
+    secure: isProduction,
     sameSite: "Lax",
     path: "/",
     maxAge: 60 * 10,
