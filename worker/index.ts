@@ -20,6 +20,8 @@ type Bindings = {
   GITHUB_CLIENT_SECRET: string;
   SESSION_SECRET: string;
   APP_URL: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
 };
 
 type AppEnv = {
@@ -402,6 +404,30 @@ app.post(
 
     const id = crypto.randomUUID();
     const sortOrder = (sortResult?.MaxSortOrder ?? 0) + 1;
+    
+    const status = await c.env.DB.prepare(`
+      SELECT Id
+      FROM TicketStatuses
+      WHERE Id = ?
+        AND ProjectId = ?
+    `).bind(body.statusId, projectId).first();
+
+    if (!status) {
+      return c.json({ message: "Invalid status" }, 400);
+    }
+
+    if (body.milestoneId) {
+      const milestone = await c.env.DB.prepare(`
+        SELECT Id
+        FROM Milestones
+        WHERE Id = ?
+          AND ProjectId = ?
+      `).bind(body.milestoneId, projectId).first();
+
+      if (!milestone) {
+        return c.json({ message: "Invalid milestone" }, 400);
+      }
+    }
 
     await c.env.DB.prepare(`
       INSERT INTO Tickets (
@@ -1269,6 +1295,135 @@ app.get("/api/auth/github/callback", async (c) => {
   return c.redirect("/workspaces");
 });
 
+// Google login API
+app.get("/api/auth/google", async (c) => {
+  const state = crypto.randomUUID();
+
+  setCookie(c, "google_oauth_state", state, {
+    httpOnly: true,
+    secure: false,
+    sameSite: "Lax",
+    path: "/",
+    maxAge: 60 * 10,
+  });
+
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+
+  url.searchParams.set("client_id", c.env.GOOGLE_CLIENT_ID);
+  url.searchParams.set(
+    "redirect_uri",
+    `${c.env.APP_URL}/api/auth/google/callback`
+  );
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "openid email profile");
+  url.searchParams.set("state", state);
+
+  return c.redirect(url.toString());
+});
+
+// Google Callback API
+app.get("/api/auth/google/callback", async (c) => {
+  const code = c.req.query("code");
+  const state = c.req.query("state");
+  const savedState = getCookie(c, "google_oauth_state");
+
+  if (!code || !state || state !== savedState) {
+    return c.json({ message: "Invalid OAuth state" }, 400);
+  }
+
+  const tokenBody = new URLSearchParams({
+    code,
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    client_secret: c.env.GOOGLE_CLIENT_SECRET,
+    redirect_uri: `${c.env.APP_URL}/api/auth/google/callback`,
+    grant_type: "authorization_code",
+  });
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: tokenBody.toString(),
+  });
+
+  const tokenJson = await tokenRes.json<{
+    access_token?: string;
+    id_token?: string;
+    error?: string;
+    error_description?: string;
+  }>();
+
+  if (!tokenRes.ok || !tokenJson.id_token) {
+    return c.json(
+      {
+        message: "Failed to exchange Google token",
+        error: tokenJson.error,
+        description: tokenJson.error_description,
+      },
+      400
+    );
+  }
+
+  const payload = decodeJwtPayload<{
+    email?: string;
+    name?: string;
+    picture?: string;
+  }>(tokenJson.id_token);
+
+  const email = payload.email;
+  const name = payload.name ?? email;
+  const avatar = payload.picture ?? null;
+
+  if (!email) {
+    return c.json({ message: "Email not found" }, 400);
+  }
+
+  const existingUser = await c.env.DB.prepare(`
+    SELECT Id
+    FROM Users
+    WHERE Email = ?
+  `).bind(email).first<{ Id: string }>();
+
+  const userId = existingUser?.Id ?? crypto.randomUUID();
+
+  if (existingUser) {
+    await c.env.DB.prepare(`
+      UPDATE Users
+      SET Name = ?,
+          AvatarUrl = ?,
+          UpdatedAt = CURRENT_TIMESTAMP
+      WHERE Id = ?
+    `).bind(name, avatar, userId).run();
+  } else {
+    await c.env.DB.prepare(`
+      INSERT INTO Users (Id, Name, Email, AvatarUrl)
+      VALUES (?, ?, ?, ?)
+    `).bind(userId, name, email, avatar).run();
+  }
+
+  const session = await createSession({
+    db: c.env.DB,
+    userId,
+  });
+
+  deleteCookie(c, "google_oauth_state", {
+    path: "/",
+  });
+
+  const isProduction = c.env.APP_URL.startsWith("https://");
+
+  setCookie(c, SESSION_COOKIE_NAME, session.sessionId, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: "Lax",
+    path: "/",
+    expires: session.expiresAt,
+  });
+
+  return c.redirect("/workspaces");
+});
+
 // logout API
 app.post("/api/auth/logout", async (c) => {
   const sessionId = getCookie(c, SESSION_COOKIE_NAME);
@@ -1393,4 +1548,19 @@ async function createSession(params: {
     sessionId,
     expiresAt,
   };
+}
+
+function decodeJwtPayload<T>(token: string): T {
+  const payload = token.split(".")[1];
+
+  const base64 = payload
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(Math.ceil(payload.length / 4) * 4, "=");
+
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const json = new TextDecoder("utf-8").decode(bytes);
+
+  return JSON.parse(json);
 }

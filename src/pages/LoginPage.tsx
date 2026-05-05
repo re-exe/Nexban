@@ -15,8 +15,13 @@ export function LoginPage() {
           >
             GitHubでログイン
           </button>
-          <button className="w-full rounded-lg border px-4 py-2">
-            GitHubでログイン
+          <button
+            onClick={() => {
+              window.location.href = "/api/auth/google";
+            }}
+            className="w-full rounded-lg border px-4 py-2"
+          >
+            Googleでログイン
           </button>
         </div>
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { createTicket, fetchBoard } from "../api/boardApi";
 import { fetchMilestones } from "../api/milestoneApi";
@@ -13,7 +13,7 @@ export function NewTicketPage() {
   const queryClient = useQueryClient();
 
   const [title, setTitle] = useState("");
-  const [statusId, setStatusId] = useState("status_todo");
+  const [statusId, setStatusId] = useState("");
   const [priority, setPriority] = useState("Medium");
   const [type, setType] = useState("Task");
   const [description, setDescription] = useState("");
@@ -53,11 +53,20 @@ export function NewTicketPage() {
     gcTime: 5 * 60_000,
   });
 
+  useEffect(() => {
+    if (!data?.statuses.length) return;
+    if (statusId) return;
+
+    setStatusId(data.statuses[0].Id);
+  }, [data, statusId]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const trimmed = title.trim();
     if (!trimmed) return;
+
+    if (!projectId || !statusId) return;
 
     mutation.mutate({
       projectId: projectId!,
@@ -162,7 +171,7 @@ export function NewTicketPage() {
             </button>
 
             <button
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || !statusId}
               className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-white dark:text-slate-950"
             >
               {mutation.isPending ? "Creating..." : "Create Ticket"}
